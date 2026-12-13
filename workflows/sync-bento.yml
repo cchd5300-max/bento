@@ -1,0 +1,29 @@
+name: 🔄 一鍵更新便當系統 (Sync from jai4shao/bento)
+
+on:
+  # 讓使用者可以在自己倉庫的 Actions 頁面點擊「Run workflow」按鈕立即更新
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    # 防止在你自己的原始倉庫誤觸發
+    if: github.repository != 'jai4shao/bento'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 檢出使用者目前的倉庫
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 從 jai4shao/bento 拉取最新程式碼並覆蓋更新
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/jai4shao/bento.git
+          git fetch upstream
+          git reset --hard upstream/main
+          git push origin main --force
