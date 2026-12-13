@@ -622,18 +622,42 @@ app.post('/api/admin/user/paid', async (c) => {
     const { userName, paidAmount, isPaid } = await c.req.json();
     if (!userName) return c.json({ success: false, message: '請提供姓名' }, 400);
 
-    await c.env.DB.prepare(`
-      UPDATE orders 
-      SET paid_amount = ?, is_paid = ? 
-      WHERE user_name = ?
-    `).bind(paidAmount, isPaid ? 1 : 0, userName).run();
+    let remaining = Number(paidAmount || 0);
+
+    // 撈出該使用者目前所有訂單，依序分配實收金額
+    const { results: userOrders } = await c.env.DB.prepare(
+      'SELECT id, price FROM orders WHERE user_name = ? ORDER BY id ASC'
+    ).bind(userName).all();
+
+    if (userOrders && userOrders.length > 0) {
+      const stmts = [];
+      for (let i = 0; i < userOrders.length; i++) {
+        const ord = userOrders[i] as any;
+        const itemPrice = Number(ord.price || 0);
+        let alloc = 0;
+
+        if (i === userOrders.length - 1) {
+          // 最後一筆承受所有剩餘金額（包含大鈔找零多付的金額）
+          alloc = remaining;
+        } else {
+          // 依序抵扣各品項單價
+          alloc = Math.min(remaining, itemPrice);
+          remaining -= alloc;
+        }
+
+        stmts.push(
+          c.env.DB.prepare('UPDATE orders SET paid_amount = ?, is_paid = ? WHERE id = ?')
+            .bind(alloc, isPaid ? 1 : 0, ord.id)
+        );
+      }
+      await c.env.DB.batch(stmts);
+    }
 
     return c.json({ success: true, message: '個人核銷已更新！' });
   } catch (err: any) {
     return c.json({ success: false, message: err?.message || '更新失敗' }, 500);
   }
 });
-
 app.post('/api/store/delete', async (c) => {
   try {
     const { storeId } = await c.req.json();
