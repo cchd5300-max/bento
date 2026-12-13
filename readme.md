@@ -47,6 +47,7 @@
 本專案已內建自動同步腳本。當有新功能或介面更新時，**不會影響您原本的 D1 資料庫與店家菜單**，請依照以下步驟更新：
 
 1. 登入您的 **GitHub**，進入當初透過一鍵部署建立的 `bento` 倉庫。
+[![前往我的倉庫更新](https://img.shields.io/badge/🔄_前往我的_GitHub_倉庫執行更新-2ea44f?style=for-the-badge)](https://github.com?tab=repositories&q=bento)
 2. 點擊上方選單的 **`Actions`** 分頁。
    > 💡 若是第一次使用 Actions，請先點擊畫面中的綠色按鈕 **`I understand my workflows, go ahead and enable them`** 啟用功能。
 3. 在左側列表點選 **`🔄 一鍵更新便當系統 (Sync from jai4shao/bento)`**。
