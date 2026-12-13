@@ -1,7 +1,6 @@
 name: 🔄 一鍵更新便當系統 (Sync from jai4shao/bento)
 
 on:
-  # 讓使用者可以在自己倉庫的 Actions 頁面點擊「Run workflow」按鈕立即更新
   workflow_dispatch:
 
 permissions:
@@ -9,21 +8,35 @@ permissions:
 
 jobs:
   sync:
-    # 防止在你自己的原始倉庫誤觸發
     if: github.repository != 'jai4shao/bento'
     runs-on: ubuntu-latest
 
     steps:
       - name: 檢出使用者目前的倉庫
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
-      - name: 從 jai4shao/bento 拉取最新程式碼並覆蓋更新
+      - name: 拉取最新網頁並保留使用者原本的 Wrangler 設定
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          # 1. 先備份使用者自己的 Cloudflare 設定檔（支援 json / jsonc / toml）
+          mkdir -p /tmp/wrangler_backup
+          cp -f wrangler.json /tmp/wrangler_backup/ 2>/dev/null || true
+          cp -f wrangler.jsonc /tmp/wrangler_backup/ 2>/dev/null || true
+          cp -f wrangler.toml /tmp/wrangler_backup/ 2>/dev/null || true
+
+          # 2. 從原始專案拉取最新程式碼並覆蓋
           git remote add upstream https://github.com/jai4shao/bento.git
           git fetch upstream
           git reset --hard upstream/main
+
+          # 3. 還原使用者原本的 Cloudflare 設定檔（保留他的 database_id 與專案名稱）
+          cp -f /tmp/wrangler_backup/* . 2>/dev/null || true
+
+          # 4. 提交並推送，觸發 Cloudflare 自動重新部署
+          git add -A
+          git commit -m "chore: 同步最新系統並保留本地 wrangler 設定" || true
           git push origin main --force
