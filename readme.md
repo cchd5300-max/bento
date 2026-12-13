@@ -40,3 +40,26 @@
   - **一鍵結單鎖定**：向店家訂餐後一鍵結單，前台立即上鎖防止跑單加訂。
   - **店家分卡叫餐**：依店家各自獨立成卡，合併點餐自動轉為「個人分袋打包叫餐清單」。
   - **手機卡片對帳**：點擊人名展開點餐明細；輸入大鈔自動計算應找金額，確認找零後自動結清校正。
+
+
+## 🔄 如何一鍵更新到最新版本？
+
+本專案已內建自動同步腳本。當有新功能或介面更新時，**不會影響您原本的 D1 資料庫與店家菜單**，請依照以下步驟更新：
+
+1. 登入您的 **GitHub**，進入當初透過一鍵部署建立的 `bento` 倉庫。
+2. 點擊上方選單的 **`Actions`** 分頁。
+   > 💡 若是第一次使用 Actions，請先點擊畫面中的綠色按鈕 **`I understand my workflows, go ahead and enable them`** 啟用功能。
+3. 在左側列表點選 **`🔄 一鍵更新便當系統 (Sync from jai4shao/bento)`**。
+4. 點擊右側的 **`Run workflow`** 下拉選單，再按下綠色的 **`Run workflow`** 按鈕。
+5. 等待約 15 秒出現綠色勾勾（`Success`）後，系統會自動保留您原本的 `wrangler.json` 設定檔並觸發 Cloudflare Workers 重新部署（約 1 分鐘後重新整理網頁即可看到最新版）。
+
+---
+
+### ⚠️ 舊版用戶首次更新補救（僅需操作一次）
+
+如果您在 **2026/12/13 之前** 就已經完成部署，您的倉庫內尚未包含上述自動同步腳本，請先手動補上一次：
+
+1. 打開您自己的 GitHub `bento` 倉庫，點擊右上角 **`Add file`** → **`Create new file`**。
+2. 檔案名稱直接輸入：`.github/workflows/sync-bento.yml`
+3. 複製 [原始專案的 sync-bento.yml 內容](https://github.com/jai4shao/bento/blob/main/.github/workflows/sync-bento.yml) 並貼上，點擊右上角 **`Commit changes...`** 存檔。
+4. 完成後即可回到上方第 2 步，隨時享受一鍵更新！
