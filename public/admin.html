@@ -272,18 +272,22 @@
         const stMeta = storeMetaMap[storeName];
 
         if (stMeta && isBundledCategory(stMeta.category)) return;
-
+        
         if (!storeGroups[storeName]) {
-          storeGroups[storeName] = {
-            storeName: storeName,
-            phone: stMeta ? stMeta.phone : '',
-            address: stMeta ? stMeta.address : '',
-            category: stMeta ? stMeta.category : '便當',
-            items: [],
-            totalQty: 0,
-            totalAmount: 0
-          };
-        }
+                  storeGroups[storeName] = {
+                    storeName: storeName,
+                    phone: stMeta ? stMeta.phone : '',
+                    address: stMeta ? stMeta.address : '',
+                    category: stMeta ? stMeta.category : '便當',
+                    // 🌟 新增以下 3 行
+                    isGroupBuy: stMeta ? Number(stMeta.is_group_buy || 0) : 0,
+                    targetType: stMeta ? (stMeta.target_type || 'qty') : 'qty',
+                    targetLimit: stMeta ? Number(stMeta.target_limit || 0) : 0,
+                    items: [],
+                    totalQty: 0,
+                    totalAmount: 0
+                  };
+                }
 
         storeGroups[storeName].items.push(row);
         storeGroups[storeName].totalQty += Number(row.qty || 0);
@@ -302,12 +306,24 @@
         const isDrink = group.category === '飲料';
         const badgeColor = isDrink ? 'bg-purple-50 text-purple-700 border-purple-200' : 'bg-blue-50 text-blue-700 border-blue-200';
 
+        let groupBuyBadge = '';
+                if (group.isGroupBuy === 1 && group.targetLimit > 0) {
+                  const currentVal = group.targetType === 'amount' ? group.totalAmount : group.totalQty;
+                  const unit = group.targetType === 'amount' ? '$' : '';
+                  const suffix = group.targetType === 'amount' ? '' : ' 份';
+                  const reached = currentVal >= group.targetLimit;
+                  groupBuyBadge = reached
+                    ? `<span class="text-xs font-bold px-2.5 py-0.5 rounded border bg-red-100 text-red-700 border-red-300">🔒 已達標 ${unit}${currentVal}/${unit}${group.targetLimit}${suffix}</span>`
+                    : `<span class="text-xs font-bold px-2.5 py-0.5 rounded border bg-amber-100 text-amber-800 border-amber-300">🔥 團購 ${unit}${currentVal}/${unit}${group.targetLimit}${suffix}</span>`;
+                }
+
         html += `
           <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
             <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-slate-200 pb-2.5">
               <div class="flex items-center space-x-2.5 flex-wrap">
                 <span class="text-base sm:text-lg font-bold text-slate-800">${group.storeName}</span>
                 <span class="text-xs font-bold px-2.5 py-0.5 rounded border ${badgeColor}">${group.category}</span>
+                ${groupBuyBadge}
                 ${group.phone ? `<span class="text-xs text-slate-500 font-mono font-bold">📞 ${group.phone}</span>` : ''}
               </div>
               <div class="flex items-center space-x-2 text-xs">
@@ -456,7 +472,7 @@
 
         let statusBadge = '';
         let cardBorder = isPaid ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200 bg-white';
-
+        
         if (isPaid) {
           statusBadge = '<span class="text-xs font-bold text-emerald-700 bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 rounded-full">✓ 已結清</span>';
         } else if (paidAmount > u.totalPrice) {
