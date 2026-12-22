@@ -715,8 +715,23 @@ function openMenuModal(storeId) {
 
     function confirmAddToCart() {
       if (!currentPendingItem) return;
-
-      const store = allStores.find(s => s.id === currentPendingItem.store_id);
+      
+            const store = allStores.find(s => s.id === currentPendingItem.store_id);
+            const gb = getStoreGroupBuyStatus(store);
+            if (gb.enabled) {
+              const cartSameStore = cart.filter(c => c.storeName === store.name);
+              const cartUsed = gb.type === 'amount'
+                ? cartSameStore.reduce((sum, c) => sum + Number(c.price) * Number(c.qty), 0)
+                : cartSameStore.reduce((sum, c) => sum + Number(c.qty), 0);
+              const addVal = gb.type === 'amount' ? Number(currentPendingItem.price) : 1;
+      
+              if (gb.current + cartUsed + addVal > gb.limit) {
+                const remain = Math.max(0, gb.limit - gb.current - cartUsed);
+                const unit = gb.type === 'amount' ? '$' : '';
+                const suffix = gb.type === 'amount' ? '' : ' 份';
+                return alert(`【${store.name}】團購上限為 ${gb.type === 'amount' ? '$' : ''}${gb.limit}${suffix}，目前僅剩 ${unit}${remain}${suffix}，無法再加入囉！`);
+              }
+            }
       const isDrink = store && store.category && (store.category.includes('飲料') || store.category.includes('茶'));
       const customNote = document.getElementById('customNoteInput').value.trim();
 
@@ -750,7 +765,24 @@ function openMenuModal(storeId) {
       renderCart();
     }
 
-    function updateCartQty(index, delta) {
+function updateCartQty(index, delta) {
+      if (delta > 0) {
+        const target = cart[index];
+        const store = allStores.find(s => s.name === target.storeName);
+        const gb = getStoreGroupBuyStatus(store);
+        if (gb.enabled) {
+          const cartSameStore = cart.filter(c => c.storeName === store.name);
+          const cartUsed = gb.type === 'amount'
+            ? cartSameStore.reduce((sum, c) => sum + Number(c.price) * Number(c.qty), 0)
+            : cartSameStore.reduce((sum, c) => sum + Number(c.qty), 0);
+          const addVal = gb.type === 'amount' ? Number(target.price) * delta : delta;
+
+          if (gb.current + cartUsed + addVal > gb.limit) {
+            return alert(`【${store.name}】已達團購上限 (${gb.limit})，無法再增加數量！`);
+          }
+        }
+      }
+
       cart[index].qty += delta;
       if (cart[index].qty <= 0) cart.splice(index, 1);
       renderCart();
@@ -809,6 +841,22 @@ function openMenuModal(storeId) {
       if (!userName) return alert('請先選擇您的名字！');
       if (cart.length === 0) return alert('點餐清單是空的，請先挑選餐點！');
 
+// 團購上限總檢查
+      for (const s of allStores) {
+        const gb = getStoreGroupBuyStatus(s);
+        if (!gb.enabled) continue;
+        const cartSameStore = cart.filter(c => c.storeName === s.name);
+        if (cartSameStore.length === 0) continue;
+
+        const cartUsed = gb.type === 'amount'
+          ? cartSameStore.reduce((sum, c) => sum + Number(c.price) * Number(c.qty), 0)
+          : cartSameStore.reduce((sum, c) => sum + Number(c.qty), 0);
+
+        if (gb.current + cartUsed > gb.limit) {
+          return alert(`【${s.name}】超過團購上限！目前已有 ${gb.current}，您這次點了 ${cartUsed}，合計超過上限 ${gb.limit}，請調整數量後再送出。`);
+        }
+      }
+      
       const btn = document.getElementById('submitBtn');
       btn.disabled = true;
       btn.innerText = '送出點餐中...';
