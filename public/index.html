@@ -594,47 +594,15 @@ function renderStoreButtons() {
       container.innerHTML = html;
     }
 
-    function openMenuModal(storeId) {
+function openMenuModal(storeId) {
       if (isLocked) return alert('今日全域已截止訂餐，無法挑選餐點！');
       const store = allStores.find(s => s.id === storeId);
       if (!store) return;
       if (store.is_active == 2) return alert(`【${store.name}】已提早截止收單囉！無法再點餐。`);
 
-const gb = getStoreGroupBuyStatus(store);
-      if (gb.reached) return alert(`【${store.name}】團購已達標 (${gb.label})，無法再新增餐點！`); ```  ---  ### 第 4 處：在 `renderOrders(orders)` 與 `openSelfEditModal(orderId)` 鎖定已達標店家的修改/刪除按鈕 1. 在 `renderOrders(orders)` 裡面，搜尋 `${isMe ? \``，改成先判斷該品項所屬店家有沒有達標：
+      const gb = getStoreGroupBuyStatus(store);
+      if (gb.reached) return alert(`【${store.name}】團購已達標 (${gb.label})，無法再新增餐點！`);
 
-```javascript
-                ${items.map(item => {
-                  const stObj = allStores.find(s => s.name === item.storeName);
-                  const itemGb = getStoreGroupBuyStatus(stObj);
-                  const isItemLocked = isLocked || (stObj && stObj.is_active == 2) || itemGb.reached;
-                  return `
-                  <div class="py-3 flex justify-between items-center text-sm">
-                    <div class="flex-1 pr-2">
-                      <span class="text-slate-500 font-bold">[${item.storeName}]</span>
-                      <span class="text-slate-800 font-bold ml-1 text-base">${item.itemName}</span>
-                      <span class="text-blue-600 font-extrabold ml-2 text-base">× ${item.count}</span>
-                      ${item.note ? `<span class="text-xs text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded ml-2 font-bold">${item.note}</span>` : ''}
-                      <span class="text-slate-500 ml-2 font-bold">($${item.price * item.count})</span>
-                    </div>
-
-                    ${isMe && !isItemLocked ? `
-                      <div class="flex items-center space-x-2 shrink-0">
-                        <button onclick="reduceOrderItem(${item.orderIds[item.orderIds.length - 1]})" class="px-2.5 py-1.5 bg-white hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-lg text-xs font-bold transition" title="退訂 1 份">
-                          ➖ 減 1
-                        </button>
-                        <button onclick="openSelfEditModal(${item.orderIds[item.orderIds.length - 1]})" class="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-bold transition" title="修改品項規格">
-                          ✏️ 改
-                        </button>
-                        <button onclick="deleteEntireGroup([${item.orderIds.join(',')}])" class="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-lg text-xs font-bold transition" title="整組全部退訂">
-                          🗑️ 全退
-                        </button>
-                      </div>
-                    ` : (isMe && itemGb.reached ? `<span class="text-xs font-bold text-red-500 bg-red-50 border border-red-200 px-2.5 py-1 rounded-lg shrink-0">🔒 已達標鎖定</span>` : '')}
-                  </div>
-                `;
-                }).join('')}
-      
       activeModalStoreId = storeId;
       document.getElementById('modalStoreTitle').innerText = store.name;
       document.getElementById('modalStoreSubtitle').innerText = '分類：' + (store.category || '一般') + ' ｜ 電話：' + (store.phone || '無');
@@ -925,8 +893,12 @@ const gb = getStoreGroupBuyStatus(store);
             </div>
 
             <div id="details-${userName}" class="${isMe ? 'block' : 'hidden'} px-4 sm:px-5 pb-4 border-t border-slate-100 bg-slate-50/50">
-              <div class="divide-y divide-slate-100">
-                ${items.map(item => `
+          <div class="divide-y divide-slate-100">
+                ${items.map(item => {
+                  const stObj = allStores.find(s => s.name === item.storeName);
+                  const itemGb = getStoreGroupBuyStatus(stObj);
+                  const isItemLocked = isLocked || (stObj && stObj.is_active == 2) || itemGb.reached;
+                  return `
                   <div class="py-3 flex justify-between items-center text-sm">
                     <div class="flex-1 pr-2">
                       <span class="text-slate-500 font-bold">[${item.storeName}]</span>
@@ -936,7 +908,7 @@ const gb = getStoreGroupBuyStatus(store);
                       <span class="text-slate-500 ml-2 font-bold">($${item.price * item.count})</span>
                     </div>
 
-                    ${isMe ? `
+                    ${isMe && !isItemLocked ? `
                       <div class="flex items-center space-x-2 shrink-0">
                         <button onclick="reduceOrderItem(${item.orderIds[item.orderIds.length - 1]})" class="px-2.5 py-1.5 bg-white hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-lg text-xs font-bold transition" title="退訂 1 份">
                           ➖ 減 1
@@ -948,9 +920,10 @@ const gb = getStoreGroupBuyStatus(store);
                           🗑️ 全退
                         </button>
                       </div>
-                    ` : ''}
+                    ` : (isMe && itemGb.reached ? `<span class="text-xs font-bold text-red-500 bg-red-50 border border-red-200 px-2.5 py-1 rounded-lg shrink-0">🔒 已達標鎖定</span>` : '')}
                   </div>
-                `).join('')}
+                `;
+                }).join('')}
               </div>
             </div>
           </div>
