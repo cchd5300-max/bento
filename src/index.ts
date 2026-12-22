@@ -15,7 +15,7 @@ let isTablesReady = false;
 async function ensureTables(db: D1Database) {
   if (isTablesReady) return;
 
-  // 1. 建立完整結構 (包含 payment_cards)
+  // 1. 建立完整結構 (包含 payment_cards 與團購欄位)
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -30,6 +30,9 @@ async function ensureTables(db: D1Database) {
       address TEXT DEFAULT '',
       category TEXT DEFAULT '便當',
       is_active INTEGER DEFAULT 1,
+      is_group_buy INTEGER DEFAULT 0,
+      target_type TEXT DEFAULT 'qty',
+      target_limit INTEGER DEFAULT 0,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )`),
     db.prepare(`CREATE TABLE IF NOT EXISTS menu_items (
@@ -76,7 +79,22 @@ async function ensureTables(db: D1Database) {
     )`)
   ]);
 
-  // 2. 只有在全新空白資料庫時，才寫入一次初始範例
+  // 2. 🌟 舊資料庫自動補齊欄位（若已存在會被 catch 略過，不影響運作）
+  const alterStatements = [
+    `ALTER TABLE stores ADD COLUMN address TEXT DEFAULT ''`,
+    `ALTER TABLE stores ADD COLUMN is_group_buy INTEGER DEFAULT 0`,
+    `ALTER TABLE stores ADD COLUMN target_type TEXT DEFAULT 'qty'`,
+    `ALTER TABLE stores ADD COLUMN target_limit INTEGER DEFAULT 0`
+  ];
+  for (const sql of alterStatements) {
+    try {
+      await db.prepare(sql).run();
+    } catch (_) {
+      // 欄位已存在，正常略過
+    }
+  }
+
+  // 3. 只有在全新空白資料庫時，才寫入一次初始範例
   try {
     const storeCount: any = await db.prepare("SELECT COUNT(*) AS count FROM stores").first();
     if (storeCount && storeCount.count === 0) {
@@ -93,6 +111,60 @@ async function ensureTables(db: D1Database) {
   isTablesReady = true;
 }
 
+// ==========================================
+// 🔒 團購達標檢查輔助函式 (阻擋超額新增與修改)
+// ==========================================
+async function checkGroupBuyLimit(
+  db: D1Database,
+  storeId: number,
+  addQty: number = 0,
+  addAmount: number = 0,
+  excludeOrderId: number | null = null
+): Promise<{ allowed: boolean; message?: string }> {
+  const store = await db.prepare(
+    'SELECT name, is_group_buy, target_type, target_limit FROM stores WHERE id = ?'
+  ).bind(storeId).first<any>();
+
+  if (!store || !store.is_group_buy || !store.target_limit || Number(store.target_limit) <= 0) {
+    return { allowed: true };
+  }
+
+  let query = `
+    SELECT COUNT(*) as total_qty, COALESCE(SUM(o.price), 0) as total_amount
+    FROM orders o
+    JOIN menu_items m ON o.item_id = m.id
+    WHERE m.store_id = ?
+  `;
+  const params: any[] = [storeId];
+  if (excludeOrderId) {
+    query += ' AND o.id != ?';
+    params.push(excludeOrderId);
+  }
+
+  const stats = await db.prepare(query).bind(...params).first<any>();
+  const currentQty = Number(stats?.total_qty || 0);
+  const currentAmount = Number(stats?.total_amount || 0);
+  const limit = Number(store.target_limit);
+
+  if (store.target_type === 'qty') {
+    if (currentQty >= limit) {
+      return { allowed: false, message: `【${store.name}】已達團購目標 ${limit} 份，目前已截止無法再新增或修改！` };
+    }
+    if (currentQty + addQty > limit) {
+      return { allowed: false, message: `【${store.name}】僅剩 ${limit - currentQty} 份可訂（上限 ${limit} 份）！` };
+    }
+  } else if (store.target_type === 'amount') {
+    if (currentAmount >= limit) {
+      return { allowed: false, message: `【${store.name}】已達團購金額上限 $${limit}，目前已截止無法再新增或修改！` };
+    }
+    if (currentAmount + addAmount > limit) {
+      return { allowed: false, message: `【${store.name}】距離上限 $${limit} 僅剩 $${limit - currentAmount} 額度！` };
+    }
+  }
+
+  return { allowed: true };
+}
+
 // 攔截所有 /api/* 請求，執行前確認資料表存在
 app.use('/api/*', async (c, next) => {
   if (c.env.DB) {
@@ -104,7 +176,6 @@ app.use('/api/*', async (c, next) => {
   }
   await next();
 });
-
 // ==========================================
 // 0. 靜態頁面導向
 // ==========================================
@@ -414,48 +485,51 @@ app.post('/api/order/self-update', async (c) => {
 // ==========================================
 app.post('/api/store/add', async (c) => {
   try {
-    const { name, phone, address, category } = await c.req.json();
+    const { name, phone, address, category, isGroupBuy, targetType, targetLimit } = await c.req.json();
     if (!name || !String(name).trim()) {
       return c.json({ success: false, message: '請輸入店家名稱' }, 400);
     }
 
-    await c.env.DB.prepare(
-      "INSERT INTO stores (name, phone, address, category, is_active) VALUES (?, ?, ?, ?, 1)"
-    )
-      .bind(
-        String(name).trim(),
-        phone ? String(phone).trim() : '',
-        address ? String(address).trim() : '',
-        category ? String(category).trim() : '便當'
-      )
-      .run();
+    await c.env.DB.prepare(`
+      INSERT INTO stores (name, phone, address, category, is_active, is_group_buy, target_type, target_limit)
+      VALUES (?, ?, ?, ?, 1, ?, ?, ?)
+    `).bind(
+      String(name).trim(),
+      phone ? String(phone).trim() : '',
+      address ? String(address).trim() : '',
+      category ? String(category).trim() : '便當',
+      isGroupBuy ? 1 : 0,
+      targetType || 'qty',
+      Number(targetLimit || 0)
+    ).run();
 
     return c.json({ success: true, message: '店家新增成功' });
   } catch (err: any) {
     console.error('Add store error:', err);
-    return c.json({
-      success: false,
-      message: '新增店家失敗：' + (err?.message || err)
-    }, 500);
+    return c.json({ success: false, message: '新增店家失敗：' + (err?.message || err) }, 500);
   }
 });
 
 app.post('/api/store/update', async (c) => {
   try {
-    const { storeId, name, phone, address, category } = await c.req.json();
+    const { storeId, name, phone, address, category, isGroupBuy, targetType, targetLimit } = await c.req.json();
     if (!storeId || !name) {
       return c.json({ success: false, message: '缺少店家ID或名稱' }, 400);
     }
 
     await c.env.DB.prepare(`
-      UPDATE stores 
-      SET name = ?, phone = ?, address = ?, category = ?
+      UPDATE stores
+      SET name = ?, phone = ?, address = ?, category = ?,
+          is_group_buy = ?, target_type = ?, target_limit = ?
       WHERE id = ?
     `).bind(
-      String(name).trim(), 
-      phone || '', 
-      address || '', 
-      category || '便當', 
+      String(name).trim(),
+      phone || '',
+      address || '',
+      category || '便當',
+      isGroupBuy ? 1 : 0,
+      targetType || 'qty',
+      Number(targetLimit || 0),
       Number(storeId)
     ).run();
 
