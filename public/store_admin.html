@@ -127,7 +127,7 @@
       </div>
     </section>
 
-    <!-- 手動新增合作店家 -->
+<!-- 手動新增合作店家 -->
     <section class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
       <h2 class="text-sm font-bold text-slate-700 border-b pb-2">手動新增合作店家</h2>
       <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
@@ -140,6 +140,28 @@
           <option value="合併點餐">🛍️ 合併點餐 (滷味/炸物/個人分袋)</option>
         </select>
       </div>
+
+      <!-- 🌟 新增：團購限量/限額設定 -->
+      <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5 space-y-3">
+        <label class="inline-flex items-center space-x-2 cursor-pointer select-none">
+          <input type="checkbox" id="newIsGroupBuy" onchange="document.getElementById('newGroupBuyOptions').classList.toggle('hidden', !this.checked)" class="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500">
+          <span class="text-xs font-bold text-amber-900">🔥 開啟團購限量 / 限額（達標自動截止，無法再新增或修改）</span>
+        </label>
+        <div id="newGroupBuyOptions" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <div>
+            <label class="block text-xs font-semibold text-amber-900 mb-1">計算方式</label>
+            <select id="newTargetType" class="w-full border border-amber-300 rounded-xl px-3.5 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-amber-500 font-semibold text-slate-700">
+              <option value="qty">依份數計算 (份)</option>
+              <option value="amount">依金額計算 ($)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-amber-900 mb-1">達標上限數值</label>
+            <input type="number" id="newTargetLimit" min="0" placeholder="例如：31 或 51" class="w-full border border-amber-300 rounded-xl px-3.5 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-amber-500 font-bold text-slate-800">
+          </div>
+        </div>
+      </div>
+
       <button onclick="addStore()" class="w-full sm:w-auto bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-5 py-2.5 rounded-xl transition">
         建立新店家
       </button>
@@ -169,7 +191,7 @@
 
   </div>
 
-  <!-- ✏️ 編輯店家 Modal -->
+<!-- ✏️ 編輯店家 Modal -->
   <div id="editStoreModal" class="fixed inset-0 bg-black/40 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
     <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4">
       <div class="flex justify-between items-center border-b pb-3">
@@ -196,6 +218,27 @@
             <option value="飲料">🥤 飲料 (甜度冰量規格)</option>
             <option value="合併點餐">🛍️ 合併點餐 (滷味/炸物/個人分袋)</option>
           </select>
+        </div>
+
+        <!-- 🌟 新增：團購限量/限額設定 -->
+        <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-3 space-y-2.5">
+          <label class="inline-flex items-center space-x-2 cursor-pointer select-none">
+            <input type="checkbox" id="modalIsGroupBuy" onchange="document.getElementById('modalGroupBuyOptions').classList.toggle('hidden', !this.checked)" class="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500">
+            <span class="text-xs font-bold text-amber-900">🔥 開啟團購限量 / 限額</span>
+          </label>
+          <div id="modalGroupBuyOptions" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+            <div>
+              <label class="block text-xs font-semibold text-amber-900 mb-1">計算方式</label>
+              <select id="modalTargetType" class="w-full border border-amber-300 rounded-xl px-3 py-1.5 text-sm bg-white outline-none focus:ring-2 focus:ring-amber-500 font-semibold text-slate-700">
+                <option value="qty">依份數 (份)</option>
+                <option value="amount">依金額 ($)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-amber-900 mb-1">達標上限</label>
+              <input type="number" id="modalTargetLimit" min="0" placeholder="如：31" class="w-full border border-amber-300 rounded-xl px-3 py-1.5 text-sm bg-white outline-none focus:ring-2 focus:ring-amber-500 font-bold text-slate-800">
+            </div>
+          </div>
         </div>
       </div>
       <div class="flex justify-end space-x-2 pt-3 border-t">
@@ -468,6 +511,11 @@ INSERT INTO menu_items (store_id, item_name, price, is_available) VALUES
         } else if (s.category === '合併點餐') {
           catBadge = '<span class="text-xs font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">🛍️ 合併點餐</span>';
         }
+        let groupBuyBadge = '';
+        if (Number(s.is_group_buy) === 1 && Number(s.target_limit) > 0) {
+          const limitLabel = s.target_type === 'amount' ? `$${s.target_limit}` : `${s.target_limit} 份`;
+          groupBuyBadge = `<span class="text-xs font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300">🔥 團購限 ${limitLabel}</span>`;
+        }
 
         const statusSelectHtml = `
           <select onclick="event.stopPropagation()" onchange="onStoreStatusSelectChange(${s.id}, this.value)" class="text-xs font-bold border border-slate-300 rounded-xl px-2.5 py-1.5 bg-slate-50 hover:bg-white focus:ring-2 focus:ring-blue-500 outline-none">
@@ -487,6 +535,7 @@ INSERT INTO menu_items (store_id, item_name, price, is_available) VALUES
                     <span class="text-xs text-slate-400 font-normal">(${items.length} 品項)</span>
                   </h3>
                   ${catBadge}
+                  ${groupBuyBadge}
                   ${statusBadge}
                 </div>
                 <p class="text-xs text-slate-500 mt-1 flex items-center gap-2">
@@ -559,6 +608,13 @@ INSERT INTO menu_items (store_id, item_name, price, is_available) VALUES
       document.getElementById('modalStorePhone').value = store.phone || '';
       document.getElementById('modalStoreAddress').value = store.address || '';
       document.getElementById('modalStoreCategory').value = store.category || '便當';
+
+      const isGB = Number(store.is_group_buy) === 1;
+      document.getElementById('modalIsGroupBuy').checked = isGB;
+      document.getElementById('modalTargetType').value = store.target_type || 'qty';
+      document.getElementById('modalTargetLimit').value = store.target_limit || '';
+      document.getElementById('modalGroupBuyOptions').classList.toggle('hidden', !isGB);
+
       document.getElementById('editStoreModal').classList.remove('hidden');
     }
 
@@ -567,18 +623,21 @@ INSERT INTO menu_items (store_id, item_name, price, is_available) VALUES
       activeEditingStoreId = null;
     }
 
-    async function saveStoreEdit() {
+async function saveStoreEdit() {
       if (!activeEditingStoreId) return;
       const name = document.getElementById('modalStoreName').value.trim();
       const phone = document.getElementById('modalStorePhone').value.trim();
       const address = document.getElementById('modalStoreAddress').value.trim();
       const category = document.getElementById('modalStoreCategory').value;
+      const isGroupBuy = document.getElementById('modalIsGroupBuy').checked ? 1 : 0;
+      const targetType = document.getElementById('modalTargetType').value;
+      const targetLimit = Number(document.getElementById('modalTargetLimit').value || 0);
       if (!name) return alert('名稱不能為空');
 
       const res = await fetch('/api/store/update', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ storeId: activeEditingStoreId, name, phone, address, category })
+        body: JSON.stringify({ storeId: activeEditingStoreId, name, phone, address, category, isGroupBuy, targetType, targetLimit })
       });
       const json = await res.json();
       if (json.success) {
@@ -617,17 +676,20 @@ INSERT INTO menu_items (store_id, item_name, price, is_available) VALUES
       else alert(json.message || '刪除失敗');
     }
 
-    async function addStore() {
+async function addStore() {
       const name = document.getElementById('newStoreName').value.trim();
       const phone = document.getElementById('newStorePhone').value.trim();
       const address = document.getElementById('newStoreAddress').value.trim();
       const category = document.getElementById('newStoreCategory').value;
+      const isGroupBuy = document.getElementById('newIsGroupBuy').checked ? 1 : 0;
+      const targetType = document.getElementById('newTargetType').value;
+      const targetLimit = Number(document.getElementById('newTargetLimit').value || 0);
       if (!name) return alert('請輸入店家名稱');
 
       const res = await fetch('/api/store/add', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, phone, address, category })
+        body: JSON.stringify({ name, phone, address, category, isGroupBuy, targetType, targetLimit })
       });
       const json = await res.json();
       if (json.success) {
@@ -635,12 +697,14 @@ INSERT INTO menu_items (store_id, item_name, price, is_available) VALUES
         document.getElementById('newStoreName').value = '';
         document.getElementById('newStorePhone').value = '';
         document.getElementById('newStoreAddress').value = '';
+        document.getElementById('newIsGroupBuy').checked = false;
+        document.getElementById('newTargetLimit').value = '';
+        document.getElementById('newGroupBuyOptions').classList.add('hidden');
         loadStores();
       } else {
         alert(json.message || '新增失敗');
       }
     }
-
     function onStoreStatusSelectChange(storeId, val) {
       toggleStore(storeId, Number(val));
     }
