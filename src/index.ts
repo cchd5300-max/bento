@@ -413,14 +413,31 @@ app.post('/api/order/self-update', async (c) => {
 // 4. 店家與菜單管理 API
 // ==========================================
 app.post('/api/store/add', async (c) => {
-  const { name, phone, address, category } = await c.req.json();
-  if (!name) return c.json({ success: false, message: '請輸入店家名稱' }, 400);
+  try {
+    const { name, phone, address, category } = await c.req.json();
+    if (!name || !String(name).trim()) {
+      return c.json({ success: false, message: '請輸入店家名稱' }, 400);
+    }
 
-  await c.env.DB.prepare("INSERT INTO stores (name, phone, address, category, is_active) VALUES (?, ?, ?, ?, 1)")
-    .bind(name.trim(), phone || '', address || '', category || '便當')
-    .run();
+    await c.env.DB.prepare(
+      "INSERT INTO stores (name, phone, address, category, is_active) VALUES (?, ?, ?, ?, 1)"
+    )
+      .bind(
+        String(name).trim(),
+        phone ? String(phone).trim() : '',
+        address ? String(address).trim() : '',
+        category ? String(category).trim() : '便當'
+      )
+      .run();
 
-  return c.json({ success: true, message: '店家新增成功' });
+    return c.json({ success: true, message: '店家新增成功' });
+  } catch (err: any) {
+    console.error('Add store error:', err);
+    return c.json({
+      success: false,
+      message: '新增店家失敗：' + (err?.message || err)
+    }, 500);
+  }
 });
 
 app.post('/api/store/update', async (c) => {
