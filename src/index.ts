@@ -322,7 +322,25 @@ app.post('/api/order/submit', async (c) => {
         }, 400);
       }
     }
+// 🔒 團購上限檢查（將同一筆購物車中同店家的數量與金額先加總）
+    const storeTotals = new Map<number, { qty: number; amount: number }>();
+    for (const item of items) {
+      const mItem: any = await db.prepare('SELECT store_id, price FROM menu_items WHERE id = ?')
+        .bind(Number(item.itemId)).first();
+      if (!mItem) continue;
+      const qty = Math.max(1, Number(item.qty || 1));
+      const amount = Number(item.price || mItem.price || 0) * qty;
+      const prev = storeTotals.get(mItem.store_id) || { qty: 0, amount: 0 };
+      storeTotals.set(mItem.store_id, { qty: prev.qty + qty, amount: prev.amount + amount });
+    }
 
+    for (const [storeId, totals] of storeTotals.entries()) {
+      const gbCheck = await checkGroupBuyLimit(db, storeId, totals.qty, totals.amount);
+      if (!gbCheck.allowed) {
+        return c.json({ success: false, message: gbCheck.message }, 400);
+      }
+    }
+    
     const statements: any[] = [];
 
     for (const item of items) {
@@ -454,7 +472,7 @@ app.post('/api/order/self-update', async (c) => {
     const db = c.env.DB;
 
     const targetStore: any = await db.prepare(`
-      SELECT s.name, s.is_active FROM menu_items m
+      SELECT s.id, s.name, s.is_active FROM menu_items m
       JOIN stores s ON m.store_id = s.id
       WHERE m.id = ?
     `).bind(Number(itemId)).first();
@@ -462,6 +480,14 @@ app.post('/api/order/self-update', async (c) => {
     if (targetStore && targetStore.is_active !== 1) {
       const reason = targetStore.is_active === 2 ? '已提早截止收單' : '今日不供餐';
       return c.json({ success: false, message: `【${targetStore.name}】${reason}，無法更改為該店品項！` }, 400);
+    }
+
+    // 🔒 修改餐點時也檢查是否超過團購上限（排除正在修改的這一筆 orderId）
+    if (targetStore) {
+      const gbCheck = await checkGroupBuyLimit(db, targetStore.id, 1, Number(price || 0), Number(orderId));
+      if (!gbCheck.allowed) {
+        return c.json({ success: false, message: gbCheck.message }, 400);
+      }
     }
 
     const result = await db.prepare(`
